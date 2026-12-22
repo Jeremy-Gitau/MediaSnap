@@ -2,7 +2,7 @@
 
 import tkinter as tk
 from pathlib import Path
-from tkinter import scrolledtext, ttk, CENTER, messagebox
+from tkinter import filedialog, scrolledtext, ttk, CENTER, messagebox
 from concurrent.futures import Future
 from typing import Optional
 
@@ -35,6 +35,7 @@ from mediasnap.ui.styles import (
 )
 from mediasnap.utils.logging import get_logger, setup_logging
 from mediasnap.utils.config import DOWNLOAD_DIR, BASE_DIR
+import os
 import sys
 
 logger = get_logger(__name__)
@@ -60,6 +61,8 @@ class MainWindow(ttkb.Window):
         self.is_fetching = False
         self.current_future: Optional[Future] = None
         self.controller: Optional[DownloadController] = None
+        
+        self._placeholder_active = False  # Whether the entry shows its hint
         
         # Statistics tracking
         self.total_profiles = 0
@@ -117,7 +120,15 @@ class MainWindow(ttkb.Window):
         platform = self.platform_var.get()
         logger.debug(f"Platform changed to: {platform}")
         
-        # Update placeholder text
+        # Update the hint, but never replace text the user typed
+        if self._placeholder_active or not self.username_entry.get():
+            self._show_placeholder()
+    
+    def _show_placeholder(self) -> None:
+        """Show the hint for the selected platform in the entry."""
+        if str(self.username_entry.cget("state")) == tk.DISABLED:
+            return
+        
         placeholders = {
             "auto": "Paste any URL or @username...",
             "instagram": "e.g., instagram.com/username or @username",
@@ -126,17 +137,25 @@ class MainWindow(ttkb.Window):
             "facebook": "e.g., facebook.com/username",
             "pinterest": "e.g., pinterest.com/username",
         }
+        self.username_entry.delete(0, tk.END)
+        self.username_entry.insert(0, placeholders.get(self.platform_var.get(), placeholders["auto"]))
+        self.username_entry.config(foreground="gray")
+        self._placeholder_active = True
+    
+    def _clear_placeholder(self, event=None) -> None:
+        """Remove the hint, if it is showing, so the user can type."""
+        if not self._placeholder_active or str(self.username_entry.cget("state")) == tk.DISABLED:
+            return
         
-        if not self.username_entry.get() or "Paste" in self.username_entry.get():
-            self.username_entry.delete(0, tk.END)
-            self.username_entry.insert(0, placeholders.get(platform, placeholders["auto"]))
-            self.username_entry.config(foreground="gray")
+        self.username_entry.delete(0, tk.END)
+        self.username_entry.config(foreground="")  # Back to the theme colour
+        self._placeholder_active = False
     
     def _on_entry_change(self, event) -> None:
         """Validate and provide feedback on URL input."""
         text = self.username_entry.get().strip()
         
-        if not text or "Paste" in text:
+        if not text or self._placeholder_active:
             self.validation_label.config(text="", bootstyle="")
             return
         
@@ -154,26 +173,10 @@ class MainWindow(ttkb.Window):
         else:
             self.validation_label.config(text="⚠ Enter a valid URL", bootstyle="secondary")
     
-    def _on_entry_focus_in(self, event) -> None:
-        """Handle entry focus in (clear placeholder)."""
-        if self.username_entry.cget("foreground") == "gray":
-            self.username_entry.delete(0, tk.END)
-            self.username_entry.config(foreground="white" if THEME == "darkly" else "black")
-    
     def _on_entry_focus_out(self, event) -> None:
         """Handle entry focus out (restore placeholder if empty)."""
         if not self.username_entry.get():
-            platform = self.platform_var.get()
-            placeholders = {
-                "auto": "Paste any URL or @username...",
-                "instagram": "e.g., instagram.com/username or @username",
-                "youtube": "e.g., youtube.com/@channelname",
-                "linkedin": "e.g., linkedin.com/in/username",
-                "facebook": "e.g., facebook.com/username",
-                "pinterest": "e.g., pinterest.com/username",
-            }
-            self.username_entry.insert(0, placeholders.get(platform, placeholders["auto"]))
-            self.username_entry.config(foreground="gray")
+            self._show_placeholder()
     
     def _update_stats(self) -> None:
         """Update statistics display."""
@@ -271,10 +274,11 @@ class MainWindow(ttkb.Window):
         self.username_entry.pack(fill=X)
         self.username_entry.bind("<Return>", lambda e: self._on_fetch_clicked())
         self.username_entry.bind("<KeyRelease>", self._on_entry_change)
-        self.username_entry.insert(0, "")
-        self.username_entry.bind("<FocusIn>", self._on_entry_focus_in)
+        # Key, click and paste are bound too: the hint can appear while the
+        # entry already has focus, when no FocusIn event follows.
+        for event_name in ("<FocusIn>", "<KeyPress>", "<Button-1>", "<<Paste>>"):
+            self.username_entry.bind(event_name, self._clear_placeholder)
         self.username_entry.bind("<FocusOut>", self._on_entry_focus_out)
-        self.username_entry.config(foreground="gray")
         self.username_entry.focus()
         
         # Validation indicator
@@ -418,14 +422,16 @@ class MainWindow(ttkb.Window):
         
         input_text = self.username_entry.get().strip()
         
-        # Remove placeholder text
-        if not input_text or "Paste" in input_text or "e.g.," in input_text:
+        # Ignore the placeholder text
+        if not input_text or self._placeholder_active:
             self._set_status("⚠️  Please enter a username or URL", bootstyle=WARNING)
             self._animate_status_shake()
             return
         
         # Check if it's a YouTube URL
         if self._is_youtube_url(input_text):
+            if not self._choose_save_folder():
+                return
             # Determine if single video or channel
             if self._is_single_youtube_video(input_text):
                 self._log("🎬 Downloading single YouTube video...", tag="info")
@@ -442,6 +448,9 @@ class MainWindow(ttkb.Window):
                 self._log("💼 Downloading single LinkedIn post...", tag="info")
                 self._log("❌ Single LinkedIn post download not yet implemented", tag="error")
                 self._log("   Full profile download available", tag="info")
+                return
+            
+            if not self._choose_save_folder():
                 return
             
             # Check LinkedIn authentication
@@ -492,6 +501,8 @@ class MainWindow(ttkb.Window):
                 self._log("📄 Downloading single Facebook post...", tag="info")
                 self._start_facebook_single_fetch(input_text)
             else:
+                if not self._choose_save_folder():
+                    return
                 self._log("📘 Facebook profile download starting...", tag="info")
                 self._start_facebook_fetch(input_text)
             return
@@ -508,6 +519,8 @@ class MainWindow(ttkb.Window):
         
         # Check if it's a single Instagram post
         if self._is_single_instagram_post(input_text):
+            if not self._choose_save_folder():
+                return
             self._log("📸 Downloading single Instagram post...", tag="info")
             self._start_instagram_single_fetch(input_text)
             return
@@ -519,8 +532,44 @@ class MainWindow(ttkb.Window):
             self._animate_status_shake()
             return
         
+        if not self._choose_save_folder():
+            return
+        
         # Start Instagram fetch (will use existing session if available)
         self._start_fetch(username)
+    
+    def _choose_save_folder(self) -> bool:
+        """
+        Ask where to save the download.
+        
+        Returns:
+            True if a writable folder was chosen, False if the user cancelled
+        """
+        # Start from the last folder used, if it still exists
+        initial_dir = self.service.download_dir
+        if not initial_dir.is_dir():
+            initial_dir = DOWNLOAD_DIR
+        
+        while True:
+            folder = filedialog.askdirectory(
+                parent=self,
+                title="Choose where to save the download",
+                initialdir=str(initial_dir),
+            )
+            if not folder:
+                self._set_status("Download cancelled - no folder chosen", bootstyle=WARNING)
+                return False
+            
+            if Path(folder).is_dir() and os.access(folder, os.W_OK):
+                self.service.set_download_dir(Path(folder))
+                self._log(f"📁 Saving to: {folder}", tag="info")
+                return True
+            
+            messagebox.showerror(
+                "Can't save there",
+                f"MediaSnap can't write to this folder:\n{folder}\n\nChoose another one.",
+                parent=self,
+            )
     
     def _animate_status_shake(self) -> None:
         """Animate status label with shake effect."""

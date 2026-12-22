@@ -65,6 +65,13 @@ class MediaSnapService:
         self.facebook_scraper = FacebookScraper()
         self.youtube_downloader = YouTubeDownloader()
         self.linkedin_downloader = LinkedInDownloader()
+        self.set_download_dir(DOWNLOAD_DIR)
+    
+    def set_download_dir(self, path: Path) -> None:
+        """Set the folder that following downloads are saved to."""
+        self.download_dir = Path(path)
+        self.youtube_downloader.download_dir = self.download_dir
+        self.linkedin_downloader.download_dir = self.download_dir
     
     async def _save_download_history(
         self,
@@ -289,7 +296,7 @@ class MediaSnapService:
             # Stage 3: Download media
             if not new_posts:
                 logger.info("No new posts to download")
-                username_dir = DOWNLOAD_DIR / username
+                username_dir = self.download_dir / username
                 return FetchSummary(
                     username=username,
                     profile_id=profile_data.instagram_id,
@@ -308,7 +315,7 @@ class MediaSnapService:
             
             # Prepare download list with organized folders
             downloads = []
-            username_dir = DOWNLOAD_DIR / username
+            username_dir = self.download_dir / username
             username_dir.mkdir(parents=True, exist_ok=True)
             
             for post_data in new_posts:
@@ -626,7 +633,7 @@ class MediaSnapService:
             
             # Create download directory
             username = profile.username
-            download_path = DOWNLOAD_DIR / "facebook" / username
+            download_path = self.download_dir / "facebook" / username
             download_path.mkdir(parents=True, exist_ok=True)
             
             # Download media from posts
@@ -767,7 +774,15 @@ class MediaSnapService:
             from instaloader import Instaloader, Post
             from mediasnap.core.scraper import _find_session_file
             
-            loader = Instaloader(download_videos=True, download_video_thumbnails=False,
+            download_path = self.download_dir
+            download_path.mkdir(parents=True, exist_ok=True)
+            
+            # The directory goes in dirname_pattern: instaloader replaces any
+            # slashes in the download target with look-alike characters.
+            base_dir = str(download_path).replace("{", "{{").replace("}", "}}")
+            loader = Instaloader(dirname_pattern=base_dir,
+                               filename_pattern="{date_utc}_UTC_{shortcode}",
+                               download_videos=True, download_video_thumbnails=False,
                                download_geotags=False, download_comments=False,
                                save_metadata=False)
             
@@ -781,10 +796,7 @@ class MediaSnapService:
             
             # Download the post
             post = Post.from_shortcode(loader.context, shortcode)
-            download_path = DOWNLOAD_DIR / "instagram" / "single_posts"
-            download_path.mkdir(parents=True, exist_ok=True)
-            
-            loader.download_post(post, target=str(download_path / shortcode))
+            loader.download_post(post, target=shortcode)
             
             progress_callback("Complete", 100, 100, "✓ Download complete!")
             
@@ -908,7 +920,7 @@ class MediaSnapService:
             progress_callback("Fetching", 10, 100, "Fetching post...")
             
             # Use gallery-dl for single post download
-            download_path = DOWNLOAD_DIR / "facebook" / "single_posts"
+            download_path = self.download_dir
             download_path.mkdir(parents=True, exist_ok=True)
             
             # For now, return not implemented
