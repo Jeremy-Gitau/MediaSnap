@@ -23,6 +23,7 @@ class LinkedInDownloader:
 
     def __init__(self):
         """Initialize LinkedIn downloader."""
+        self.download_dir = DOWNLOAD_DIR
         self.downloaded_count = 0
         self.failed_count = 0
         self.failed_items = []
@@ -199,7 +200,7 @@ class LinkedInDownloader:
             )
 
             # Create download directory
-            download_base = DOWNLOAD_DIR / "linkedin" / identifier
+            download_base = self.download_dir / "linkedin" / identifier
             download_base.mkdir(parents=True, exist_ok=True)
 
             # Fetch content based on type

@@ -150,6 +150,7 @@ class YouTubeDownloader:
     
     def __init__(self):
         """Initialize YouTube downloader."""
+        self.download_dir = DOWNLOAD_DIR
         self.downloaded_count = 0
         self.failed_count = 0
         self.skipped_count = 0
@@ -194,7 +195,7 @@ class YouTubeDownloader:
         
         # Extract channel name from URL
         channel_name = self._extract_channel_name(channel_url)
-        download_path = DOWNLOAD_DIR / "youtube" / channel_name
+        download_path = self.download_dir / "youtube" / channel_name
         download_path.mkdir(parents=True, exist_ok=True)
         
         if progress_callback:
@@ -240,7 +241,7 @@ class YouTubeDownloader:
         
         ydl_opts = {
             'format': video_format,
-            'outtmpl': str(download_path / '%(title)s.%(ext)s'),
+            'outtmpl': str(download_path).replace('%', '%%') + '/%(title)s.%(ext)s',
             'ignoreerrors': True,  # Continue on errors
             'no_warnings': False,
             'quiet': False,
@@ -393,13 +394,13 @@ class YouTubeDownloader:
         logger.info(f"Starting YouTube video download: {video_url}")
         
         # Create download directory
-        download_path = DOWNLOAD_DIR / "youtube" / "single_videos"
+        download_path = self.download_dir
         download_path.mkdir(parents=True, exist_ok=True)
         
         # Configure yt-dlp options for single video
         ydl_opts = {
             'format': 'bestvideo[ext=mp4]+bestaudio[ext=m4a]/best[ext=mp4]/best',
-            'outtmpl': str(download_path / '%(title)s.%(ext)s'),
+            'outtmpl': str(download_path).replace('%', '%%') + '/%(title)s.%(ext)s',
             'nocheckcertificate': True,
             'ignoreerrors': True,
             'no_warnings': True,

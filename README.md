@@ -1,281 +1,113 @@
-# 📸 MediaSnap
+# MediaSnap
 
-> Archive Instagram profiles, YouTube channels, and LinkedIn content with style!
+MediaSnap is a desktop app for saving media from public Instagram profiles, YouTube channels, LinkedIn pages and Facebook pages. Paste a URL or an Instagram username and it downloads the files into folders. Instagram posts are tracked in a local SQLite database, so running it again on the same profile only fetches new posts.
 
-<div align="center">
+It's written in Python with a Tkinter (ttkbootstrap) interface, and runs on macOS, Windows and Linux.
 
-![Python](https://img.shields.io/badge/Python-3.10+-blue?logo=python&logoColor=white)
-![Platform](https://img.shields.io/badge/Platform-Windows%20%7C%20macOS%20%7C%20Linux-lightgrey)
-![License](https://img.shields.io/badge/License-MIT-green)
-![Build](https://img.shields.io/github/actions/workflow/status/YOUR_USERNAME/MediaSnap/build-release.yml?branch=main)
+## Platform support
 
-</div>
+| Platform  | Profiles / channels | Single posts | Login |
+|-----------|---------------------|--------------|-------|
+| Instagram | Yes (public)        | Yes          | For profiles; single public posts may work without |
+| YouTube   | Yes                 | Yes          | No |
+| LinkedIn  | People and companies | No          | Required |
+| Facebook  | Public pages, up to 50 posts by default | Not yet | No |
+| Pinterest | Not yet             | Not yet      | – |
 
-## ✨ Features
+Pinterest appears in the app, but the downloader behind it hasn't been written.
 
-- 📸 **Instagram Archiving** - Download public profile posts with smart organization
-  - Automatic categorization: `reels/`, `images/`, `carousel/`, `tagged/`
-  - Incremental updates (only downloads new content)
-  - Full metadata preservation
+## Install
 
-- 📺 **YouTube Channel Downloads** - Archive entire YouTube channels
-  - High-quality video downloads
-  - Organized by video title
-  - Progress tracking for each video
-
-- 🔗 **LinkedIn Content Archiving** - Download LinkedIn profiles and company pages
-  - Profile posts, articles, and updates
-  - Company page content and announcements
-  - Media files: images, videos, documents, PDFs
-  - Smart folder organization
-  - ⚠️ **Warning**: May violate LinkedIn ToS - use at your own risk
-
-- 🎨 **Beautiful Modern UI** - Built with ttkbootstrap
-  - Real-time statistics dashboard
-  - Animated progress bars
-  - Completion dialogs with instant folder access
-
-- 💾 **Smart Storage** - SQLite database tracking
-  - Avoid duplicate downloads
-  - Track download history
-  - Efficient local storage
-
-## 🚀 Quick Start
-
-### Installation
+You need Python 3.10 or newer with Tk.
 
 ```bash
-# Clone the repository
-git clone https://github.com/YOUR_USERNAME/MediaSnap.git
+git clone https://github.com/Jeremy-Gitau/MediaSnap.git
 cd MediaSnap
-
-# Install dependencies
+python3 -m venv .venv
+source .venv/bin/activate    # Windows: .venv\Scripts\activate
 pip install -r requirements.txt
-
-# (Optional) For YouTube best quality
-brew install ffmpeg  # macOS
-# or run: ./setup_youtube.sh
-
-# (Required for Instagram) Login once
-python scripts/login.py
-
-# (Optional for LinkedIn) Authenticate
-python scripts/linkedin_login.py
 ```
 
-### Run
+Install ffmpeg too if you want the best YouTube quality (`brew install ffmpeg` on macOS).
+
+## Run
 
 ```bash
 python app.py
 ```
 
-## 📦 Download Pre-built Executable
-
-**Windows users** can download the ready-to-use executable:
-
-1. Go to [Releases](https://github.com/YOUR_USERNAME/MediaSnap/releases)
-2. Download `MediaSnap.exe`
-3. Run it - no installation needed!
-
-## 🛠️ Development
-
-### Build from Source
-
-```bash
-# Build executable locally
-python build_local.py
-
-# Or manually with PyInstaller
-pip install pyinstaller
-pyinstaller build_windows.spec
-```
-
-### Code Quality
-
-```bash
-# Install development tools
-pip install black flake8 isort pre-commit
-
-# Set up pre-commit hooks
-pre-commit install
-
-# Format code
-black mediasnap/ app.py
-isort mediasnap/ app.py
-
-# Lint
-flake8 mediasnap/ app.py
-```
-
-### CI/CD Pipeline
-
-The project uses GitHub Actions for:
-- ✅ Automated code quality checks
-- ✅ Building Windows executables
-- ✅ Creating releases with executables
-- ✅ Running tests
-
-See [BUILD.md](BUILD.md) for details.
-
-## 📂 Project Structure
+Inputs look like this:
 
 ```
-MediaSnap/
-├── mediasnap/           # Main application package
-│   ├── core/           # Business logic
-│   │   ├── scraper.py
-│   │   ├── downloader.py
-│   │   └── youtube_downloader.py
-│   ├── ui/             # User interface
-│   ├── storage/        # Database layer
-│   ├── models/         # Data models
-│   └── utils/          # Utilities
-├── .github/
-│   └── workflows/      # CI/CD pipelines
-├── app.py              # Application entry point
-├── requirements.txt    # Python dependencies
-└── build_windows.spec  # PyInstaller configuration
+uber                                      Instagram username
+https://instagram.com/uber
+https://www.youtube.com/@MrBeast
+https://www.linkedin.com/in/username
+https://www.linkedin.com/company/name
 ```
 
-## 🔧 Configuration
+`python scripts/view_history.py` prints past downloads.
 
-### Instagram Login
+## Logging in
 
-For Instagram downloads, you need to authenticate once:
+LinkedIn and Instagram profiles need an account. Single public Instagram posts may work without one.
+
+For Instagram, run this once before downloading a profile. It saves a session cookie, not your password.
 
 ```bash
 python scripts/login.py
 ```
 
-This saves a session file to avoid 403 errors. Safe and secure - your password is NOT stored.
+For LinkedIn, paste a LinkedIn URL into the app and it will ask you to log in. Your password is saved encrypted, but the key sits in the same folder, so this won't stop someone who can read your files.
 
-### VPN Setup (Optional, Recommended)
+There is also `scripts/linkedin_login.py`, but it saves your LinkedIn password **unencrypted**. Use the app's login instead.
 
-To avoid IP blocking and rate limiting:
+Saved logins live in `.sessions/`. Don't share that folder; delete it to remove them.
+
+## Where files go
+
+The app asks where to save each time you start a download. A single post or video goes straight into the folder you choose. Profiles and channels get their own subfolders inside it:
+
+```
+<folder you choose>/
+├── <instagram username>/
+│   ├── reels/
+│   ├── images/
+│   ├── carousel/     posts with several items
+│   └── tagged/       posts with hashtags in the caption
+├── youtube/<channel>/
+├── linkedin/<profile or company>/
+│   ├── posts/
+│   ├── articles/     profiles only
+│   ├── videos/
+│   └── documents/
+└── facebook/<page>/
+    ├── photos/
+    └── videos/
+```
+
+Instagram profile posts that were already recorded are skipped even if you choose a different folder.
+
+The database (`mediasnap.db`), logs (`logs/`) and saved logins (`.sessions/`) stay in the project folder, or in `~/.mediasnap` for packaged builds.
+
+## Building an executable
 
 ```bash
-# Set up VPN client on your Mac
-./scripts/setup_vpn_client.sh
-
-# Connect before using MediaSnap
-sudo scripts/connect_vpn.sh connect mediasnap.conf
+python scripts/build_local.py
 ```
 
-See [VPN_SETUP.md](VPN_SETUP.md) for complete VPN server setup and usage guide.
+This uses PyInstaller and the spec file for your OS, and puts the result in `dist/`. GitHub Actions builds all three platforms on pushes to `main`, and attaches the builds to a release when you push a `v*` tag. See [BUILD.md](BUILD.md).
 
-### YouTube Setup
+## More docs
 
-For best quality YouTube downloads (optional):
+- [Architecture](docs/ARCHITECTURE.md)
+- [LinkedIn setup and risks](LINKEDIN_SETUP.md)
+- [Using a VPN](VPN_SETUP.md)
 
-```bash
-# macOS
-brew install ffmpeg deno
+## Before you use it
 
-# Or use our setup script
-./scripts/setup_youtube.sh
-```
+Automated downloading may break a platform's terms of service. LinkedIn in particular can restrict or ban accounts for it, and any of these sites may rate-limit you. Only download what you have the right to keep.
 
-See [YOUTUBE_SETUP.md](YOUTUBE_SETUP.md) for details.
+## License
 
-### LinkedIn Setup
-
-For LinkedIn downloads (optional, use at your own risk):
-
-```bash
-python scripts/linkedin_login.py
-```
-
-⚠️ **Important**: Using automated tools with LinkedIn may violate their Terms of Service and could result in account restrictions. See [LINKEDIN_SETUP.md](LINKEDIN_SETUP.md) for full details and warnings.
-
-## 🎯 Usage Examples
-
-### Instagram Profile
-```
-Input: uber
-       @uber
-       https://instagram.com/uber
-```
-
-### YouTube Channel
-```
-Input: https://www.youtube.com/@MrBeast
-       https://www.youtube.com/c/ChannelName
-```
-
-### LinkedIn Profile or Company
-```
-Input: https://www.linkedin.com/in/username
-       https://www.linkedin.com/company/companyname
-```
-
-## 📊 Download Organization
-
-```
-downloads/
-├── instagram_username/
-│   ├── reels/           # Video reels
-│   ├── images/          # Single images
-│   ├── carousel/        # Multi-image posts
-│   └── tagged/          # Posts with hashtags
-├── youtube/
-│   └── channel_name/
-│       ├── Video Title 1.mp4
-│       └── Video Title 2.mp4
-└── linkedin/
-    ├── profile_username/
-    │   ├── profile_info.json
-    │   ├── posts/
-    │   ├── articles/
-    │   ├── videos/
-    │   └── documents/
-    └── company_name/
-        ├── company_info.json
-        ├── posts/
-        ├── videos/
-        └── documents/
-```
-
-## 🤝 Contributing
-
-Contributions are welcome! Please:
-
-1. Fork the repository
-2. Create a feature branch
-3. Make your changes
-4. Run code quality checks
-5. Submit a pull request
-
-Code quality tools run automatically on push.
-
-## 📝 License
-
-This project is licensed under the MIT License - see the [LICENSE](LICENSE) file for details.
-
-## ⚠️ Disclaimer
-
-- **Instagram**: Only works with public profiles. Respects Instagram's Terms of Service.
-- **YouTube**: For personal archival use. Respect content creators' rights.
-- **LinkedIn**: **May violate LinkedIn's Terms of Service.** Account restrictions/bans possible. See [LINKEDIN_SETUP.md](LINKEDIN_SETUP.md) for full warnings. **Use at your own risk.**
-- **Rate Limits**: All platforms may rate-limit requests. Use responsibly.
-
-## 🙏 Acknowledgments
-
-- [instaloader](https://github.com/instaloader/instaloader) - Instagram scraping
-- [yt-dlp](https://github.com/yt-dlp/yt-dlp) - YouTube downloading
-- [linkedin-api](https://github.com/tomquirk/linkedin-api) - LinkedIn API (unofficial)
-- [ttkbootstrap](https://github.com/israel-dryer/ttkbootstrap) - Beautiful UI
-- [SQLAlchemy](https://www.sqlalchemy.org/) - Database ORM
-
-## 📧 Support
-
-For issues or questions:
-- [Open an issue](https://github.com/YOUR_USERNAME/MediaSnap/issues)
-- Check [BUILD.md](BUILD.md) for build troubleshooting
-- See [YOUTUBE_SETUP.md](YOUTUBE_SETUP.md) for YouTube setup help
-- See [LINKEDIN_SETUP.md](LINKEDIN_SETUP.md) for LinkedIn setup and warnings
-
----
-
-<div align="center">
-Made with ❤️ by YOUR_NAME
-</div>
+MIT. See [LICENSE](LICENSE).
